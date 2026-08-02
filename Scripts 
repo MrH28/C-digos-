@@ -1,0 +1,127 @@
+from flask import Flask, render_template, request, redirect, session
+import sqlite3
+
+app = Flask(__name__)
+app.secret_key = "senha_secreta"
+
+def conectar():
+    return sqlite3.connect("banco.db")
+
+# Criar banco de dados
+conn = conectar()
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS usuarios(
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT,
+    senha TEXT,
+    saldo REAL DEFAULT 0
+)
+""")
+
+conn.commit()
+conn.close()
+
+@app.route("/")
+def index():
+    return render_template("index.html")
+
+@app.route("/cadastro", methods=["POST"])
+def cadastro():
+    nome = request.form["nome"]
+    senha = request.form["senha"]
+
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "INSERT INTO usuarios(nome, senha) VALUES(?, ?)",
+        (nome, senha)
+    )
+
+    conn.commit()
+    conn.close()
+
+    return redirect("/")
+
+@app.route("/login", methods=["POST"])
+def login():
+    nome = request.form["nome"]
+    senha = request.form["senha"]
+
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT * FROM usuarios WHERE nome=? AND senha=?",
+        (nome, senha)
+    )
+
+    usuario = cursor.fetchone()
+    conn.close()
+
+    if usuario:
+        session["id"] = usuario[0]
+        return redirect("/dashboard")
+
+    return "Login inválido"
+
+@app.route("/dashboard")
+def dashboard():
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT saldo FROM usuarios WHERE id=?",
+        (session["id"],)
+    )
+
+    saldo = cursor.fetchone()[0]
+    conn.close()
+
+    return render_template("dashboard.html", saldo=saldo)
+
+@app.route("/deposito", methods=["POST"])
+def deposito():
+    valor = float(request.form["valor"])
+
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "UPDATE usuarios SET saldo = saldo + ? WHERE id=?",
+        (valor, session["id"])
+    )
+
+    conn.commit()
+    conn.close()
+
+    return redirect("/dashboard")
+
+@app.route("/saque", methods=["POST"])
+def saque():
+    valor = float(request.form["valor"])
+
+    conn = conectar()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT saldo FROM usuarios WHERE id=?",
+        (session["id"],)
+    )
+
+    saldo = cursor.fetchone()[0]
+
+    if saldo >= valor:
+        cursor.execute(
+            "UPDATE usuarios SET saldo = saldo - ? WHERE id=?",
+            (valor, session["id"])
+        )
+        conn.commit()
+
+    conn.close()
+
+    return redirect("/dashboard")
+
+app.run(debug=True)
